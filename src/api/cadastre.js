@@ -1,5 +1,6 @@
 import { area } from '@turf/turf';
 import { CADASTRE_LOTS_LAYER_URL } from '../config.js';
+import { apiFetch } from './http.js';
 
 /*
  * NO_LOT formats found in the data (checked against the live layer):
@@ -34,7 +35,7 @@ async function queryLots(params) {
     ...params,
   });
 
-  const response = await fetch(`${CADASTRE_LOTS_LAYER_URL}/query?${search}`);
+  const response = await apiFetch(`${CADASTRE_LOTS_LAYER_URL}/query?${search}`);
   if (!response.ok) {
     throw new Error(`Cadastre request failed (HTTP ${response.status})`);
   }

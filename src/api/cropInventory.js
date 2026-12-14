@@ -1,5 +1,6 @@
 import { area, rewind } from '@turf/turf';
 import { summariseCrops } from '../analysis/cropShare.js';
+import { apiFetch } from './http.js';
 import {
   CROP_INVENTORY_SERVICES,
   CROP_INVENTORY_RASTER_FUNCTION,
@@ -18,8 +19,8 @@ export function logCropClasses() {
 async function getJson(url, params, { post = false } = {}) {
   const body = new URLSearchParams(params);
   const response = post
-    ? await fetch(url, { method: 'POST', body })
-    : await fetch(`${url}?${body}`);
+    ? await apiFetch(url, { method: 'POST', body })
+    : await apiFetch(`${url}?${body}`);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const data = await response.json();
   if (data.error) throw new Error(data.error.message || 'Service error');

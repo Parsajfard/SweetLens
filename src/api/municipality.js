@@ -1,5 +1,6 @@
 import { pointOnFeature } from '@turf/turf';
 import { MUNICIPALITY_LAYER_URL } from '../config.js';
+import { apiFetch } from './http.js';
 
 /** Municipality containing the lot (a point guaranteed inside it): { name, mrc } or null. */
 export async function fetchMunicipality(lotGeojson) {
@@ -13,7 +14,7 @@ export async function fetchMunicipality(lotGeojson) {
     returnGeometry: 'false',
     f: 'json',
   });
-  const response = await fetch(`${MUNICIPALITY_LAYER_URL}/query?${params}`);
+  const response = await apiFetch(`${MUNICIPALITY_LAYER_URL}/query?${params}`);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const data = await response.json();
   console.log('Municipality raw response:', data);

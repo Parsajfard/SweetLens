@@ -1,4 +1,5 @@
 import { ADDRESS_GEOCODER_URL } from '../config.js';
+import { apiFetch } from './http.js';
 
 const MAX_CANDIDATES = 5;
 
@@ -14,7 +15,7 @@ export async function searchAddress(text) {
     f: 'json',
   });
 
-  const response = await fetch(
+  const response = await apiFetch(
     `${ADDRESS_GEOCODER_URL}/findAddressCandidates?${params}`
   );
   if (!response.ok) {

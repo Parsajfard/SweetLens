@@ -8,6 +8,7 @@ import {
   FLOOD_LIVE_TIMEOUT_MS,
 } from '../config.js';
 import { toEsriPolygon } from './cropInventory.js';
+import { apiFetch } from './http.js';
 import { legacyFloodClass, floodClassLabel } from '../analysis/floodClasses.js';
 
 /*
@@ -73,7 +74,7 @@ async function queryLiveLayer(layerUrl, lotGeojson) {
 
   let response;
   try {
-    response = await fetch(`${layerUrl}/query`, {
+    response = await apiFetch(`${layerUrl}/query`, {
       method: 'POST',
       body,
       signal: AbortSignal.timeout(FLOOD_LIVE_TIMEOUT_MS),
