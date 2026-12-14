@@ -112,6 +112,8 @@ async function readAssess(page) {
     exposedHa: num(await value('metric-exposed')),
     floodMapping: (await page.getByTestId('flood-mapping').textContent()).trim(),
     floodSource: (await page.getByTestId('flood-source').count()) ? (await page.getByTestId('flood-source').textContent()).replace('Source: ', '').trim() : null,
+    floodMapDate: (await page.getByTestId('flood-map-date').count()) ? (await page.getByTestId('flood-map-date').textContent()).trim() : null,
+    mapAgeNote: (await page.locator('.assess-view [data-testid=map-age-note]').count()) ? (await page.locator('.assess-view [data-testid=map-age-note]').textContent()).trim() : null,
     cropYear: num(await page.getByTestId('top-crops').getAttribute('data-value')),
     cachedData: (await badge.count()) ? (await badge.textContent()).trim() : null,
   };
@@ -149,7 +151,13 @@ for (const demo of DEMO_LOTS) {
     const reportAfterRefresh = await readReport(page);
     expect(reportAfterRefresh, 'Report after refresh').toEqual(report);
 
-    results.lots[demo.number] = { place: demo.place, ...assess, reportTotalArea: report['Total Property Area'] };
+    results.lots[demo.number] = {
+      place: demo.place,
+      ...assess,
+      reportTotalArea: report['Total Property Area'],
+      reportFloodMapDate: report['Flood map date'] ?? null,
+      reportFloodSource: report['Flood data source'] ?? null,
+    };
     expect(problems, problems.join('\n')).toEqual([]);
   });
 }

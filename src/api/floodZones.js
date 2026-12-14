@@ -38,26 +38,41 @@ export const FLOOD_SOURCES = {
     label: 'New-generation map',
     hazardOf: (p) => FLOOD_ALEA_CLASSES[p.ALEA] ?? `ALEA ${p.ALEA}`,
   },
+  // Live service and local copy are the same database (BDZI); `sourceAccess` tells them apart
   legacy: {
-    label: 'Legacy map (live)',
+    label: 'Legacy flood map (Données Québec)',
     hazardOf: legacyHazard,
   },
   local: {
-    label: 'Legacy map (local copy)', // edition added from the file's metadata once loaded
+    label: 'Legacy flood map (Données Québec)',
     hazardOf: legacyHazard,
   },
 };
 
-/** "V2019-06" → "2019 edition" */
-function editionLabel(versions) {
-  const years = [...new Set((versions || []).map((v) => v.match(/(19|20)\d\d/)?.[0]).filter(Boolean))];
-  return years.length ? `${years.join('/')} edition` : 'edition unknown';
+// From the local file's metadata (scripts/extract-flood-zones.mjs): { dataVersion, fileDate }
+let localMeta = null;
+
+/**
+ * "Legacy flood map (Données Québec), data version V2019-06".
+ * The version is the BDZI `Version` field ("version des données"): from the local file's
+ * metadata, or from the live features themselves. Never a guessed "edition".
+ */
+function labelFor(id, features = []) {
+  if (id === 'regulatory') return FLOOD_SOURCES.regulatory.label;
+  const versions =
+    id === 'local'
+      ? [localMeta?.dataVersion].filter(Boolean)
+      : [...new Set(features.map((f) => f.properties?.Version).filter(Boolean))];
+  return versions.length === 1 ? `${FLOOD_SOURCES[id].label}, data version ${versions[0]}` : FLOOD_SOURCES[id].label;
 }
-let localEdition = null;
-const labelOf = (id) =>
-  id === 'local' && localEdition
-    ? `Legacy map (local copy, ${localEdition})`
-    : FLOOD_SOURCES[id].label;
+
+/** How the answer was read: for the tooltip and the report (file date only for the local copy) */
+const sourceFacts = (id) =>
+  id === 'local'
+    ? { sourceAccess: 'local copy', sourceFileDate: localMeta?.fileDate ?? null }
+    : id === 'none'
+      ? { sourceAccess: null, sourceFileDate: null }
+      : { sourceAccess: 'live service', sourceFileDate: null };
 
 /** Flood polygons (GeoJSON features) intersecting the lot. Sent as POST: polygons are long. */
 async function queryLiveLayer(layerUrl, lotGeojson) {
@@ -112,7 +127,11 @@ function loadLocalFile() {
         return r.json();
       })
       .then((data) => {
-        localEdition = editionLabel(data.metadata?.versions);
+        const versions = data.metadata?.versions ?? [];
+        localMeta = {
+          dataVersion: data.metadata?.dataVersion ?? (versions.length === 1 ? versions[0] : null),
+          fileDate: data.metadata?.fileDate ?? null,
+        };
         return data;
       })
       .catch((err) => {
@@ -151,10 +170,10 @@ async function queryLocalFile(lotGeojson) {
 async function tryOutcome(id, run) {
   try {
     const features = await run();
-    return { id, label: labelOf(id), outcome: features.length ? 'found' : 'empty', features };
+    return { id, label: labelFor(id, features), outcome: features.length ? 'found' : 'empty', features };
   } catch (err) {
     console.warn(`Flood source "${id}" unavailable:`, err);
-    return { id, label: labelOf(id), outcome: 'unavailable', error: err.message, features: [] };
+    return { id, label: labelFor(id), outcome: 'unavailable', error: err.message, features: [] };
   }
 }
 
@@ -164,7 +183,8 @@ const strip = ({ features, ...rest }) => rest; // outcomes without geometry, for
  * Returns {
  *   status: 'flooded' | 'no-polygon' | 'unavailable',
  *   source: 'regulatory' | 'legacy' | 'local' | 'none',
- *   sourceLabel, features, hazardOf,
+ *   sourceLabel, sourceAccess: 'live service' | 'local copy' | null, sourceFileDate (local copy only),
+ *   features, hazardOf,
  *   outcomes: [{ id, label, outcome, error? }]   – every source that was consulted
  * }
  */
@@ -174,6 +194,7 @@ export async function fetchFloodZones(lotGeojson) {
     status: 'flooded',
     source: o.id,
     sourceLabel: o.label,
+    ...sourceFacts(o.id),
     features: o.features,
     hazardOf: FLOOD_SOURCES[o.id].hazardOf,
     outcomes: outcomes.map(strip),
@@ -205,6 +226,7 @@ export async function fetchFloodZones(lotGeojson) {
     status: everyoneAnswered ? 'no-polygon' : 'unavailable',
     source: everyoneAnswered ? legacyAnswer.id : 'none',
     sourceLabel: everyoneAnswered ? legacyAnswer.label : null,
+    ...sourceFacts(everyoneAnswered ? legacyAnswer.id : 'none'),
     features: [],
     hazardOf: () => null,
     outcomes: outcomes.map(strip),

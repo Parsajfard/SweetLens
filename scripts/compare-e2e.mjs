@@ -15,6 +15,10 @@ const FIELDS = [
   ['exposedHa', 'Exposed cropland (ha)'],
   ['floodMapping', 'Flood-mapping status'],
   ['floodSource', 'Flood source'],
+  ['floodMapDate', 'Flood map date (Assess)'],
+  ['reportFloodMapDate', 'Flood map date (Report)'],
+  ['mapAgeNote', 'Map-age note'],
+  ['reportFloodSource', 'Flood data source (Report)'],
   ['cropYear', 'Crop year'],
   ['cachedData', 'Cached data badge'],
 ];

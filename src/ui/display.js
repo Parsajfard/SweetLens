@@ -1,3 +1,5 @@
+import { shortDate } from '../analysis/floodMapDate.js';
+
 /*
  * Display-only helpers for the three views (no data fetching, no calculations –
  * those stay in src/api and src/analysis).
@@ -60,4 +62,14 @@ export function fmtPct(part, whole) {
   const pct = (part / whole) * 100;
   const shown = Math.min(99.9, Math.max(0.1, Math.round(pct * 10) / 10));
   return `${shown.toFixed(1)}%`;
+}
+
+/** Tooltip / report text: how the flood answer was read, with the database file date for the local copy */
+export function floodSourceDetail(flood) {
+  if (!flood?.sourceAccess) return null;
+  if (flood.sourceAccess === 'local copy') {
+    const date = shortDate(flood.sourceFileDate);
+    return `Local copy of the BDZI database, ${date ? `file dated ${date}` : 'file date unknown'}`;
+  }
+  return 'Live ministry map service';
 }

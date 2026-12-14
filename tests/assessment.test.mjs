@@ -4,7 +4,7 @@ import { exposureView, headlineText, completenessRows, DISCLAIMER } from '../src
 
 const lot = { number: '6 440 843', areaHa: 90.66 };
 const crop = { year: 2025, cultivatedHa: 89.84, exposedHa: 62.77, topCrops: [], pastureHa: 0 };
-const inZone = { status: 'flooded', mapping: 'in-zone', mappingLabel: 'In mapped flood zone', source: 'local', sourceLabel: 'Legacy map (local copy, 2019 edition)', floodedHa: 62.77, byHazard: [] };
+const inZone = { status: 'flooded', mapping: 'in-zone', mappingLabel: 'In mapped flood zone', source: 'local', sourceLabel: 'Legacy flood map (Données Québec), data version V2019-06', sourceAccess: 'local copy', sourceFileDate: '2022-07-28', floodedHa: 62.77, byHazard: [] };
 const rowsFor = (o) => completenessRows({ lot, flood: inZone, crop, preferredCropYear: 2025, ...o });
 const row = (rows, id) => rows.find((r) => r.id === id);
 
@@ -33,7 +33,7 @@ test('flood services down → unknown, worded differently from "no mapping"', ()
 });
 
 test('mapped but outside the zone → a real 0 ha', () => {
-  const flood = { status: 'no-polygon', mapping: 'outside-zone', mappingLabel: 'Outside mapped flood zone', source: 'legacy', sourceLabel: 'Legacy map (live)', floodedHa: 0, byHazard: [] };
+  const flood = { status: 'no-polygon', mapping: 'outside-zone', mappingLabel: 'Outside mapped flood zone', source: 'legacy', sourceLabel: 'Legacy flood map (Données Québec)', sourceAccess: 'live service', floodedHa: 0, byHazard: [] };
   const v = exposureView({ flood, crop: { ...crop, exposedHa: 0 } });
   assert.equal(headlineText(v), 'Exposed cropland: 0.0 ha (0% of cultivated land)');
   assert.equal(row(rowsFor({ flood }), 'flood').status, 'Legacy only');

@@ -4,7 +4,8 @@ import Spinner from '../Spinner.jsx';
 import { DocIcon, DownloadIcon, ArrowLeftIcon } from '../assess/Icons.jsx';
 import { fmtHa, DISCLAIMER } from '../../analysis/assessment.js';
 import CachedBadge, { cachedSummary } from '../CachedBadge.jsx';
-import { fmtPct, NOT_AVAILABLE, propertyTitle, placeLine, primaryUsage, missingData, todayLabel } from '../../ui/display.js';
+import { mapDateLong, mapAgeNote } from '../../analysis/floodMapDate.js';
+import { fmtPct, floodSourceDetail, NOT_AVAILABLE, propertyTitle, placeLine, primaryUsage, missingData, todayLabel } from '../../ui/display.js';
 
 function Row({ label, children }) {
   return (
@@ -33,6 +34,9 @@ export default function ReportView({ data, exposure, rows, onBack }) {
   }
   const floodPct = exposure.floodedHa !== undefined ? (exposure.floodedHa / lot.areaHa) * 100 : null;
   const pending = (label) => <Spinner label={label} />;
+  const inZone = flood?.status === 'flooded';
+  const ageNote = inZone ? mapAgeNote(flood.mapReports) : null;
+  const sourceDetail = floodSourceDetail(flood);
   const na = <span className="warn-text">{NOT_AVAILABLE}</span>;
 
   return (
@@ -66,6 +70,13 @@ export default function ReportView({ data, exposure, rows, onBack }) {
               {flood?.byHazard?.map((h) => (
                 <Row key={h.hazard} label={`  · ${h.hazard}`}>{`${fmtHa(h.ha)} (${fmtPct(h.ha, lot.areaHa)})`}</Row>
               ))}
+              {inZone && <Row label="Flood map date">{mapDateLong(flood.mapReports)}</Row>}
+              {!floodLoading && flood.sourceLabel && (
+                <Row label="Flood data source">
+                  {flood.sourceLabel}
+                  {sourceDetail && <span className="muted">; {sourceDetail}</span>}
+                </Row>
+              )}
               <Row label="Land Use">{cropError ? na : usage ? usage.text : pending('')}</Row>
               <Row label="Main Crops">
                 {cropPending ? pending('') : cropError ? na : crop.topCrops.length
@@ -76,6 +87,11 @@ export default function ReportView({ data, exposure, rows, onBack }) {
               <Row label="Agricultural Zoning">{na}</Row>
             </tbody>
           </table>
+          {ageNote && (
+            <p className="warn-text strong map-age-note" data-testid="map-age-note">
+              {ageNote}
+            </p>
+          )}
 
           <h3 className="sub-title">Missing data – to investigate</h3>
           <ul className="missing-list">

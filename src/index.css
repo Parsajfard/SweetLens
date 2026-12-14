@@ -1348,3 +1348,14 @@ a {
 .property-card .cached-badge {
   margin: 8px 0 0;
 }
+
+/* Flood-map age flag (amber, as other "check this" notes) */
+.map-age-note {
+  margin: 6px 0;
+  line-height: 1.4;
+}
+
+.findings-card .map-age-note {
+  margin: 14px 0 0;
+  font-size: 13px;
+}

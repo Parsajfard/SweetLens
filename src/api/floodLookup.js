@@ -1,6 +1,7 @@
 import { fetchFloodZones } from './floodZones.js';
 import { fetchFloodContext, floodMappingStatus, FLOOD_MAPPING_LABELS } from './floodContext.js';
 import { analyseFlood } from '../analysis/flood.js';
+import { overlappingMapReports } from '../analysis/floodMapDate.js';
 
 /**
  * Full flood step for a lot. Never throws.
@@ -8,7 +9,8 @@ import { analyseFlood } from '../analysis/flood.js';
  *   status: 'flooded' | 'no-polygon' | 'unavailable',
  *   mapping: 'in-zone' | 'pdf-only' | 'outside-zone' | 'line-only' | 'elevations-only' | 'none' | 'unknown',
  *   mappingLabel,
- *   source, sourceLabel, outcomes,                 – which flood source answered (floodZones.js)
+ *   source, sourceLabel, sourceAccess, sourceFileDate, outcomes – which flood source answered (floodZones.js)
+ *   mapReports: [{ report, raw, year, month, ha }] – the flood maps covering the lot (their own Date_rapport)
  *   floodedGeojson, floodedHa, percentOfLot,
  *   byHazard: [{ hazard, ha, percentOfLot }],      – split by recurrence class
  *   skipped,
@@ -37,6 +39,16 @@ export async function lookupFlood(lotGeojson) {
     }
   }
 
+  // Which flood maps (reports) cover the lot, with their own dates
+  let mapReports = [];
+  if (features.length && result.status === 'flooded') {
+    try {
+      mapReports = overlappingMapReports(lotGeojson, features);
+    } catch (err) {
+      console.warn('Could not list the flood maps covering the lot:', err);
+    }
+  }
+
   // Map sheets / lines / elevations: needed to qualify "no polygon", and the sheet
   // PDFs are useful for flooded lots too (to check against the official map)
   let context = null;
@@ -54,6 +66,7 @@ export async function lookupFlood(lotGeojson) {
   return {
     ...result,
     ...analysis,
+    mapReports,
     mapping,
     mappingLabel: FLOOD_MAPPING_LABELS[mapping],
     sheets: context?.sheets ?? [],

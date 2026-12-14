@@ -1,6 +1,7 @@
 import Spinner from '../Spinner.jsx';
 import { fmtHa } from '../../analysis/assessment.js';
-import { NOT_AVAILABLE, primaryUsage, fmtPct } from '../../ui/display.js';
+import { NOT_AVAILABLE, primaryUsage, fmtPct, floodSourceDetail } from '../../ui/display.js';
+import { mapDateLabel, mapAgeNote } from '../../analysis/floodMapDate.js';
 
 function Block({ title, loading, loadingLabel, error, children, testId, testValue }) {
   return (
@@ -19,6 +20,9 @@ export default function AgriculturalProfile({ lot, flood, crop, cropLoading, cro
   const usage = primaryUsage(crop);
   const floodPct = exposure.floodedHa !== undefined ? (exposure.floodedHa / lot.areaHa) * 100 : null;
   const sheets = (flood?.sheets ?? []).filter((s) => s.coverPct >= 1);
+  const inZone = flood?.status === 'flooded';
+  const ageNote = inZone ? mapAgeNote(flood.mapReports) : null;
+  const sourceDetail = floodSourceDetail(flood);
 
   return (
     <aside className="card profile-card">
@@ -54,7 +58,21 @@ export default function AgriculturalProfile({ lot, flood, crop, cropLoading, cro
             <p className={exposure.state === 'unknown' ? 'warn-text strong' : 'strong'} data-testid="flood-mapping" data-value={flood.mapping}>
               {flood.mappingLabel}
             </p>
-            {flood.sourceLabel && <p className="muted small" data-testid="flood-source">Source: {flood.sourceLabel}</p>}
+            {inZone && (
+              <p className="small" data-testid="flood-map-date">
+                {mapDateLabel(flood.mapReports)}
+              </p>
+            )}
+            {ageNote && (
+              <p className="warn-text small strong map-age-note" data-testid="map-age-note">
+                {ageNote}
+              </p>
+            )}
+            {flood.sourceLabel && (
+              <p className="muted small" data-testid="flood-source" title={sourceDetail ?? undefined}>
+                Source: {flood.sourceLabel}
+              </p>
+            )}
             {sheets.length > 0 && (
               <p className="muted small">
                 Official map:{' '}
@@ -121,7 +139,11 @@ export default function AgriculturalProfile({ lot, flood, crop, cropLoading, cro
                 <div>
                   <b>{r.label}:</b> {r.tone === 'pending' ? <Spinner label="checking…" /> : r.status}
                 </div>
-                {r.source && <div className="muted small">{r.source}</div>}
+                {r.source && (
+                  <div className="muted small" title={(r.id === 'flood' && sourceDetail) || undefined}>
+                    {r.source}
+                  </div>
+                )}
                 {r.note && <div className="warn-text small strong">{r.note}</div>}
               </div>
             </li>

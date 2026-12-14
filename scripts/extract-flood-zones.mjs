@@ -138,10 +138,19 @@ for (tolerance of [0.00001, 0.00002, 0.00004, 0.00008, 0.00012]) {
   if (size < MAX_BYTES) break;
 }
 const versions = [...new Set(out.features.map((f) => f.properties.Version).filter(Boolean))];
+// Dates the file itself can confirm. The BDZI records no publication date:
+//   dataVersion – the `Version` field ("Version des données", e.g. V2019-06)
+//   fileDate    – when the GeoPackage layer was written (gpkg_contents.last_change)
+const [{ last_change: layerWritten } = {}] = sql(`select last_change from gpkg_contents where table_name = '${TABLE}'`);
+const fileDate = layerWritten ? layerWritten.slice(0, 10) : null;
+const dataVersion = versions.length === 1 ? versions[0] : null;
 out.metadata = {
   source: `BDZI (Base de données des zones à risque d'inondation), table ${TABLE}`,
   file: path.basename(GPKG),
   versions,
+  dataVersion,
+  fileDate,
+  fileDateSource: `gpkg_contents.last_change of ${TABLE} (${layerWritten ?? 'missing'})`,
   bbox: FLOOD_LOCAL_DEMO_BBOX,
   simplifyToleranceDeg: tolerance,
   extracted: new Date().toISOString().slice(0, 10),
@@ -152,7 +161,7 @@ fs.writeFileSync(OUT, JSON.stringify(out));
 console.log(`\nWrote ${OUT}: ${out.features.length} polygons, ${(size / 1e6).toFixed(2)} MB`);
 console.log(`  simplify tolerance ${tolerance}° (~${(tolerance * 111000).toFixed(0)} m), area ${rawHa.toFixed(0)} → ${totalHa(out.features).toFixed(0)} ha`);
 console.log(`  unreadable: ${unreadable}`);
-console.log(`  data version(s): ${versions.join(', ') || 'unknown'}`);
+console.log(`  data version(s): ${versions.join(', ') || 'unknown'}; database file date: ${fileDate ?? 'unknown'}`);
 
 // --- Context layers (province-wide) -------------------------------------------
 // Read a whole table in batches (the geometry blobs are large)
@@ -193,6 +202,8 @@ const context = featureCollection([...sheets, ...lines, ...points]);
 context.metadata = {
   source: `BDZI layers Carto_ZI_S (in force), ZOI_l, CO_CRUE_p from ${path.basename(GPKG)}`,
   versions,
+  dataVersion,
+  fileDate,
   digitizedReports,
   extracted: new Date().toISOString().slice(0, 10),
 };

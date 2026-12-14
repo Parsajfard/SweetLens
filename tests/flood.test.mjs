@@ -58,7 +58,7 @@ const geojsonResponse = (features) =>
   new Response(JSON.stringify({ type: 'FeatureCollection', features }));
 const downPage = () => new Response('<html>Erreur de l’application ArcGIS Web Adaptor</html>');
 const localFile = (features) =>
-  new Response(JSON.stringify({ type: 'FeatureCollection', features, metadata: { versions: ['V2021-03'] } }));
+  new Response(JSON.stringify({ type: 'FeatureCollection', features, metadata: { versions: ['V2021-03'], fileDate: '2021-04-02' } }));
 
 async function lookupWith(handlers) {
   const calls = [];
@@ -93,7 +93,9 @@ test('regulatory empty, legacy found → legacy (live)', async () => {
     legacy: () => geojsonResponse(inLot),
   });
   assert.equal(result.source, 'legacy');
-  assert.equal(result.sourceLabel, 'Legacy map (live)');
+  assert.equal(result.sourceLabel, 'Legacy flood map (Données Québec)'); // test polygons carry no Version
+  assert.equal(result.sourceAccess, 'live service');
+  assert.equal(result.sourceFileDate, null);
   assert.deepEqual(calls, ['regulatory', 'legacy']);
 });
 
@@ -106,7 +108,7 @@ test('regulatory empty, legacy empty → no polygon (local file not consulted)',
   assert.deepEqual(calls, ['regulatory', 'legacy']);
 });
 
-test('legacy down → local copy found, labelled with the file edition', async () => {
+test('legacy down → local copy found, labelled with the data version (never an "edition")', async () => {
   const { result } = await lookupWith({
     regulatory: () => geojsonResponse([]),
     legacy: downPage,
@@ -114,7 +116,10 @@ test('legacy down → local copy found, labelled with the file edition', async (
   });
   assert.equal(result.status, 'flooded');
   assert.equal(result.source, 'local');
-  assert.equal(result.sourceLabel, 'Legacy map (local copy, 2021 edition)');
+  assert.equal(result.sourceLabel, 'Legacy flood map (Données Québec), data version V2021-03');
+  assert.equal(result.sourceAccess, 'local copy');
+  assert.equal(result.sourceFileDate, '2021-04-02');
+  assert.doesNotMatch(result.sourceLabel, /edition/);
 });
 
 test('legacy timeout → local copy empty → no polygon, not unavailable', async () => {
