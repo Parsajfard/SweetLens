@@ -8,7 +8,7 @@ import { NOT_AVAILABLE, propertyTitle, placeLine, primaryUsage, missingData, tod
 
 function Row({ label, children }) {
   return (
-    <tr>
+    <tr data-testid="finding" data-label={label.trim()}>
       <th scope="row">{label}</th>
       <td>{children}</td>
     </tr>

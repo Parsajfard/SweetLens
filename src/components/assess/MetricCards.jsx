@@ -14,12 +14,16 @@ export default function MetricCards({ lot, flood, crop, cropLoading, cropError, 
       <MetricCard
         icon={<CircleIcon />}
         title="Total Area"
+        testId="metric-total-area"
+        rawValue={lot.areaHa}
         value={ha(lot.areaHa)}
         lines={['Cadastre du Québec', { text: `Updated: ${NOT_AVAILABLE}`, tone: 'warn-text' }]}
       />
       <MetricCard
         icon={<DiamondIcon />}
         title="Cultivated Land"
+        testId="metric-cultivated"
+        rawValue={crop?.cultivatedHa}
         loading={cropPending}
         error={cropError && 'Crop data unavailable'}
         value={crop && { ...ha(crop.cultivatedHa), extra: ` ${Math.round(crop.cropShareOfLot * 100)}%` }}
@@ -29,6 +33,8 @@ export default function MetricCards({ lot, flood, crop, cropLoading, cropError, 
         icon={<ArcIcon />}
         iconTone="teal"
         title="Flood Exposure"
+        testId="metric-flooded"
+        rawValue={exposure.floodedHa ?? (exposure.state === 'unknown' ? 'unknown' : undefined)}
         loading={floodLoading}
         value={
           exposure.state === 'unknown'
@@ -49,6 +55,8 @@ export default function MetricCards({ lot, flood, crop, cropLoading, cropError, 
         icon={<TriangleIcon />}
         iconTone="sand"
         title="Cropland Exposed"
+        testId="metric-exposed"
+        rawValue={exposure.state === 'ready' ? exposure.exposedHa : exposure.state === 'unknown' ? 'unknown' : undefined}
         loading={exposure.state === 'loading'}
         value={exposure.state === 'ready' ? ha(exposure.exposedHa) : unknown}
         lines={

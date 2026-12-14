@@ -6,31 +6,35 @@ import AssessView from './components/assess/AssessView.jsx';
 import ReportView from './components/report/ReportView.jsx';
 import { exposureView, completenessRows } from './analysis/assessment.js';
 import { withDemoFallback } from './demo/demoFallback.js';
-import { fetchLotAtPoint, fetchLotByNumber } from './api/cadastre.js';
+import { fetchLotAtPoint, fetchLotByNumber, normaliseLotNumber } from './api/cadastre.js';
 import { analyseCropland } from './api/cropInventory.js';
 import { lookupFlood } from './api/floodLookup.js';
 import { fetchMunicipality } from './api/municipality.js';
 import { MAP_SEARCH_ZOOM, CROP_INVENTORY_SERVICES } from './config.js';
 
-// Simple hash routing: #/locate → #/assess → #/report
+// Hash routing (works on static hosting: the server only ever sees /SweetLens/):
+//   #/locate   #/assess?lot=6440843   #/report?lot=6440843
+// The lot number in the hash lets a refresh (or a shared link) reload the same lot.
 const VIEWS = ['locate', 'assess', 'report'];
-const viewFromHash = () => {
-  const v = window.location.hash.replace(/^#\/?/, '');
-  return VIEWS.includes(v) ? v : 'locate';
-};
+function readHash() {
+  const [path, query = ''] = window.location.hash.replace(/^#\/?/, '').split('?');
+  const lotParam = new URLSearchParams(query).get('lot');
+  return {
+    view: VIEWS.includes(path) ? path : 'locate',
+    lotNumber: lotParam ? normaliseLotNumber(lotParam) : null,
+  };
+}
+const hashFor = (view, lotNumber) =>
+  `#/${view}${lotNumber ? `?lot=${lotNumber.replace(/\s/g, '')}` : ''}`;
 
 export default function App() {
-  const [view, setView] = useState(viewFromHash);
+  const [route, setRoute] = useState(readHash);
+  const view = route.view;
   useEffect(() => {
-    const onHash = () => setView(viewFromHash());
+    const onHash = () => setRoute(readHash());
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  const go = (v) => {
-    window.location.hash = `#/${v}`;
-    setView(v);
-    window.scrollTo(0, 0);
-  };
 
   // The selected point: { lat, lng, label? }
   const [point, setPoint] = useState(null);
@@ -72,6 +76,31 @@ export default function App() {
 
   // Only the latest lot request may update state (ignores slow, stale replies)
   const lotRequestId = useRef(0);
+
+  // Navigate (adds a history entry, so the browser's Back button works too)
+  const go = (v, lotNumber = lot?.number) => {
+    window.location.hash = hashFor(v, lotNumber);
+    setRoute({ view: v, lotNumber: lotNumber ?? null });
+    window.scrollTo(0, 0);
+  };
+
+  // Keep the hash's lot number in step with the selected lot (no new history entry)
+  useEffect(() => {
+    if (!lot) return;
+    const wanted = hashFor(view, lot.number);
+    if (window.location.hash !== wanted) window.history.replaceState(null, '', wanted);
+    setRoute((r) => (r.lotNumber === lot.number ? r : { ...r, lotNumber: lot.number }));
+  }, [lot, view]);
+
+  // Hash names a lot that isn't loaded (refresh, shared link, Back/Forward): load it
+  const requestedFromHash = useRef(null);
+  useEffect(() => {
+    const wanted = route.lotNumber;
+    if (!wanted || lot?.number === wanted || requestedFromHash.current === wanted) return;
+    requestedFromHash.current = wanted;
+    handleLotSearch(wanted);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route.lotNumber]);
 
   async function loadLot(fetcher, notFoundMessage) {
     const requestId = ++lotRequestId.current;
@@ -203,7 +232,7 @@ export default function App() {
   // Demo properties: one click → lot loaded → straight to the Assess screen
   async function handleDemoSelect(lotNumber) {
     const found = await handleLotSearch(lotNumber);
-    if (found) go('assess');
+    if (found) go('assess', found.number);
   }
 
   // Marker position when the lot was found by number (no clicked point): a point inside the lot

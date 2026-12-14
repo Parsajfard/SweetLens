@@ -2,7 +2,7 @@
  * The one place the app talks to the government map services.
  * Every call in src/api/ goes through apiFetch(), which sends it via the CORS proxy
  * (api/proxy.js) when one is configured:
- *   npm run dev      → /api/proxy (Vite dev server, see vite.config.js)
+ *   npm run dev      → no proxy by default, same as GitHub Pages (opt in: VITE_API_PROXY=/api/proxy)
  *   Vercel build     → /api/proxy (serverless function)
  *   GitHub Pages     → no proxy (static hosting can't run one): direct calls
  *   Node scripts/tests → direct calls

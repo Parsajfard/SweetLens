@@ -1,9 +1,10 @@
 import Spinner from '../Spinner.jsx';
 
 /* value: { number, unit } | { text, tone } ; lines: source / update lines under the value */
-export default function MetricCard({ icon, iconTone = 'green', title, value, loading, error, lines = [] }) {
+// testId / rawValue: hooks for the e2e smoke test (rawValue = unrounded number, if known)
+export default function MetricCard({ icon, iconTone = 'green', title, value, loading, error, lines = [], testId, rawValue }) {
   return (
-    <div className="card metric-card">
+    <div className="card metric-card" data-testid={testId} data-value={loading || rawValue == null ? undefined : rawValue}>
       <div className="metric-head">
         <span className={`card-icon ${iconTone}`}>{icon}</span>
         <span className="metric-title">{title}</span>

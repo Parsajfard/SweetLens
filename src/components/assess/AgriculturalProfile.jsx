@@ -2,9 +2,9 @@ import Spinner from '../Spinner.jsx';
 import { fmtHa } from '../../analysis/assessment.js';
 import { NOT_AVAILABLE, primaryUsage } from '../../ui/display.js';
 
-function Block({ title, loading, loadingLabel, error, children }) {
+function Block({ title, loading, loadingLabel, error, children, testId, testValue }) {
   return (
-    <section className="profile-block">
+    <section className="profile-block" data-testid={testId} data-value={testValue}>
       <h3>{title}</h3>
       {loading ? <Spinner label={loadingLabel} /> : error ? <p className="field-error small">{error}</p> : children}
     </section>
@@ -51,8 +51,10 @@ export default function AgriculturalProfile({ lot, flood, crop, cropLoading, cro
       <Block title="Flood mapping status" loading={floodLoading} loadingLabel="Checking flood maps…">
         {flood && flood.status !== 'loading' && (
           <>
-            <p className={exposure.state === 'unknown' ? 'warn-text strong' : 'strong'}>{flood.mappingLabel}</p>
-            {flood.sourceLabel && <p className="muted small">Source: {flood.sourceLabel}</p>}
+            <p className={exposure.state === 'unknown' ? 'warn-text strong' : 'strong'} data-testid="flood-mapping" data-value={flood.mapping}>
+              {flood.mappingLabel}
+            </p>
+            {flood.sourceLabel && <p className="muted small" data-testid="flood-source">Source: {flood.sourceLabel}</p>}
             {sheets.length > 0 && (
               <p className="muted small">
                 Official map:{' '}
@@ -75,7 +77,7 @@ export default function AgriculturalProfile({ lot, flood, crop, cropLoading, cro
           <table className="mini-table">
             <tbody>
               {flood.byHazard.map((h) => (
-                <tr key={h.hazard}>
+                <tr key={h.hazard} data-testid="flood-class" data-class={h.hazard} data-value={h.ha}>
                   <td>{h.hazard}</td>
                   <td>{fmtHa(h.ha)}</td>
                   <td>{h.percentOfLot.toFixed(1)}%</td>
@@ -88,7 +90,7 @@ export default function AgriculturalProfile({ lot, flood, crop, cropLoading, cro
         )}
       </Block>
 
-      <Block title={crop ? `Top crops (${crop.year})` : 'Top crops'} loading={cropPending} loadingLabel="Reading crop inventory…" error={cropError}>
+      <Block testId="top-crops" testValue={crop?.year} title={crop ? `Top crops (${crop.year})` : 'Top crops'} loading={cropPending} loadingLabel="Reading crop inventory…" error={cropError}>
         {crop && (
           <>
             {crop.topCrops.length ? (

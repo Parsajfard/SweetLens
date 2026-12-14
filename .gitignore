@@ -5,3 +5,9 @@ dist
 
 # Raw source data (large; rebuild public/data with npm run extract:flood)
 data-raw/
+*.gpkg
+
+# Playwright output
+test-results/
+playwright-report/
+e2e-results/
