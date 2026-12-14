@@ -187,6 +187,12 @@ export default function App() {
       .then(({ value: result, ...how }) => {
         if (cancelled) return;
         markCached('crop', how);
+        console.log(`Lot ${lot.number} – unrounded values (ha):`, {
+          lot: lot.areaHa,
+          cultivated: result.cultivatedHa,
+          flooded: flood?.floodedHa ?? null,
+          exposed: result.exposedHa,
+        });
         console.log('Crop analysis:', result);
         setCrop(result);
         setCropYear(result.year);

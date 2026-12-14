@@ -1,6 +1,6 @@
 import MetricCard from './MetricCard.jsx';
 import { CircleIcon, DiamondIcon, ArcIcon, TriangleIcon } from './Icons.jsx';
-import { NOT_AVAILABLE, todayLabel } from '../../ui/display.js';
+import { NOT_AVAILABLE, todayLabel, fmtPct } from '../../ui/display.js';
 
 const ha = (n) => ({ number: n.toFixed(1), unit: ' ha' });
 
@@ -26,7 +26,7 @@ export default function MetricCards({ lot, flood, crop, cropLoading, cropError, 
         rawValue={crop?.cultivatedHa}
         loading={cropPending}
         error={cropError && 'Crop data unavailable'}
-        value={crop && { ...ha(crop.cultivatedHa), extra: ` ${Math.round(crop.cropShareOfLot * 100)}%` }}
+        value={crop && { ...ha(crop.cultivatedHa), extra: ` ${fmtPct(crop.cultivatedHa, lot.areaHa)}` }}
         lines={crop ? ['AAFC Annual Crop Inventory', `${crop.year} growing season`] : ['AAFC Annual Crop Inventory']}
       />
       <MetricCard
@@ -40,7 +40,7 @@ export default function MetricCards({ lot, flood, crop, cropLoading, cropError, 
           exposure.state === 'unknown'
             ? unknown
             : exposure.floodedHa !== undefined
-              ? { ...ha(exposure.floodedHa), extra: ` ${Math.round((exposure.floodedHa / lot.areaHa) * 100)}%` }
+              ? { ...ha(exposure.floodedHa), extra: ` ${fmtPct(exposure.floodedHa, lot.areaHa)}` }
               : null
         }
         lines={

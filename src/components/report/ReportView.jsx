@@ -4,7 +4,7 @@ import Spinner from '../Spinner.jsx';
 import { DocIcon, DownloadIcon, ArrowLeftIcon } from '../assess/Icons.jsx';
 import { fmtHa, DISCLAIMER } from '../../analysis/assessment.js';
 import CachedBadge, { cachedSummary } from '../CachedBadge.jsx';
-import { NOT_AVAILABLE, propertyTitle, placeLine, primaryUsage, missingData, todayLabel } from '../../ui/display.js';
+import { fmtPct, NOT_AVAILABLE, propertyTitle, placeLine, primaryUsage, missingData, todayLabel } from '../../ui/display.js';
 
 function Row({ label, children }) {
   return (
@@ -52,19 +52,19 @@ export default function ReportView({ data, exposure, rows, onBack }) {
             <tbody>
               <Row label="Total Property Area">{fmtHa(lot.areaHa)}</Row>
               <Row label="Cultivated Land">
-                {cropPending ? pending('') : cropError ? na : `${fmtHa(crop.cultivatedHa)} (${Math.round(crop.cropShareOfLot * 100)}%)`}
+                {cropPending ? pending('') : cropError ? na : `${fmtHa(crop.cultivatedHa)} (${fmtPct(crop.cultivatedHa, lot.areaHa)})`}
               </Row>
               <Row label="Mapped Flood Exposure">
-                {floodLoading ? pending('') : floodPct !== null ? `${Math.round(floodPct)}% (${fmtHa(exposure.floodedHa)})` : <span className="warn-text">{exposure.text}</span>}
+                {floodLoading ? pending('') : floodPct !== null ? `${fmtPct(exposure.floodedHa, lot.areaHa)} (${fmtHa(exposure.floodedHa)})` : <span className="warn-text">{exposure.text}</span>}
               </Row>
               <Row label="Cropland Exposed">
                 {exposure.state === 'loading' ? pending('') : exposure.state === 'ready'
-                  ? `${fmtHa(exposure.exposedHa)}${exposure.pctOfCultivated !== null ? ` (${Math.round(exposure.pctOfCultivated)}% of cultivated)` : ''}`
+                  ? `${fmtHa(exposure.exposedHa)}${crop?.cultivatedHa > 0 ? ` (${fmtPct(exposure.exposedHa, crop.cultivatedHa)} of cultivated)` : ''}`
                   : <span className="warn-text">{exposure.text}</span>}
               </Row>
               <Row label="Flood Mapping">{floodLoading ? pending('') : flood.mappingLabel}</Row>
               {flood?.byHazard?.map((h) => (
-                <Row key={h.hazard} label={`  · ${h.hazard}`}>{`${fmtHa(h.ha)} (${h.percentOfLot.toFixed(1)}%)`}</Row>
+                <Row key={h.hazard} label={`  · ${h.hazard}`}>{`${fmtHa(h.ha)} (${fmtPct(h.ha, lot.areaHa)})`}</Row>
               ))}
               <Row label="Land Use">{cropError ? na : usage ? usage.text : pending('')}</Row>
               <Row label="Main Crops">

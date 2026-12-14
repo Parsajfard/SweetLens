@@ -1,6 +1,6 @@
 import Spinner from '../Spinner.jsx';
 import { fmtHa } from '../../analysis/assessment.js';
-import { NOT_AVAILABLE, primaryUsage } from '../../ui/display.js';
+import { NOT_AVAILABLE, primaryUsage, fmtPct } from '../../ui/display.js';
 
 function Block({ title, loading, loadingLabel, error, children, testId, testValue }) {
   return (
@@ -37,7 +37,7 @@ export default function AgriculturalProfile({ lot, flood, crop, cropLoading, cro
         <div className="flood-meter-head">
           <span>Flood Exposure</span>
           <span>
-            {floodLoading ? <Spinner label="" /> : floodPct !== null ? `${Math.round(floodPct)}%` : <span className="warn-text">Unknown</span>}
+            {floodLoading ? <Spinner label="" /> : floodPct !== null ? fmtPct(exposure.floodedHa, lot.areaHa) : <span className="warn-text">Unknown</span>}
           </span>
         </div>
         <div className="bar">
@@ -80,7 +80,7 @@ export default function AgriculturalProfile({ lot, flood, crop, cropLoading, cro
                 <tr key={h.hazard} data-testid="flood-class" data-class={h.hazard} data-value={h.ha}>
                   <td>{h.hazard}</td>
                   <td>{fmtHa(h.ha)}</td>
-                  <td>{h.percentOfLot.toFixed(1)}%</td>
+                  <td>{fmtPct(h.ha, lot.areaHa)}</td>
                 </tr>
               ))}
             </tbody>

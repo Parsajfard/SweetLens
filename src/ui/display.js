@@ -21,8 +21,8 @@ export const regionLabel = (municipality) =>
 /** Primary usage from the crop share already computed for the lot */
 export function primaryUsage(crop) {
   if (!crop) return null;
-  const pct = Math.round(crop.cropShareOfLot * 100);
-  return pct >= 50 ? { text: 'Cropland', note: `${pct}% cropland` } : { text: 'Mostly non-cropland', note: `${pct}% cropland` };
+  const note = `${fmtPct(crop.cropShareOfLot, 1)} cropland`;
+  return crop.cropShareOfLot >= 0.5 ? { text: 'Cropland', note } : { text: 'Mostly non-cropland', note };
 }
 
 export const NOT_AVAILABLE = 'Not available';
@@ -42,4 +42,22 @@ export function missingData({ rows, address }) {
   if (!address) items.push({ label: 'Civic address', detail: 'lot was located by map click or lot number' });
   for (const f of FIELDS_WITHOUT_DATA) items.push({ label: f.label, detail: `${NOT_AVAILABLE} – ${f.reason}` });
   return items;
+}
+
+/*
+ * Percent for display, always from the unrounded values.
+ *   - one decimal: 99.7%
+ *   - "100%" only when part and whole are the same value; otherwise capped at 99.9%
+ *   - "0%" only when part is zero; otherwise at least 0.1%
+ * "Same" allows for floating-point noise from the polygon maths (relative 1e-9; e.g. a fully
+ * flooded lot's flooded area differs from the lot area by ~1e-11 ha).
+ */
+const SAME_RELATIVE = 1e-9;
+export function fmtPct(part, whole) {
+  if (part == null || whole == null || !Number.isFinite(part) || !(whole > 0)) return null;
+  if (Math.abs(part - whole) <= SAME_RELATIVE * whole) return '100%';
+  if (Math.abs(part) <= SAME_RELATIVE * whole) return '0%';
+  const pct = (part / whole) * 100;
+  const shown = Math.min(99.9, Math.max(0.1, Math.round(pct * 10) / 10));
+  return `${shown.toFixed(1)}%`;
 }
