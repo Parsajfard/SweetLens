@@ -4,8 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { area, bboxPolygon, featureCollection } from '@turf/turf';
 import { analyseFlood } from '../src/analysis/flood.js';
+import { clearTileCache } from '../src/api/floodTiles.js';
 
-// A 1 km × 1 km-ish square lot near Sorel (inside the demo region)
+// A 1 km × 1 km-ish square lot near Sorel
 const LOT_BBOX = [-73.1, 46.0, -73.087, 46.009];
 const lot = featureCollection([bboxPolygon(LOT_BBOX, { properties: { NO_LOT: 'TEST' } })]);
 const lotHa = area(lot) / 10000;
@@ -57,19 +58,29 @@ const realFetch = globalThis.fetch;
 const geojsonResponse = (features) =>
   new Response(JSON.stringify({ type: 'FeatureCollection', features }));
 const downPage = () => new Response('<html>Erreur de l’application ArcGIS Web Adaptor</html>');
-const localFile = (features) =>
-  new Response(JSON.stringify({ type: 'FeatureCollection', features, metadata: { versions: ['V2021-03'], fileDate: '2021-04-02' } }));
+// Local copy = tiles: index.json lists one tile covering the test lot; the tile holds `features`
+const LOCAL_INDEX = {
+  cellDeg: 0.25,
+  metadata: { versions: ['V2021-03'], dataVersion: 'V2021-03', fileDate: '2021-04-02' },
+  tiles: { '-293_184': { bbox: [-73.25, 46, -73, 46.25] } },
+};
+const localFile = (features) => (opts, url) =>
+  url.endsWith('index.json')
+    ? new Response(JSON.stringify(LOCAL_INDEX))
+    : new Response(JSON.stringify({ type: 'FeatureCollection', features }));
 
 async function lookupWith(handlers) {
   const calls = [];
   globalThis.fetch = async (url, opts) => {
     const u = String(url);
     const which = u.includes('Cadre_reg') ? 'regulatory' : u.includes('Themes_publics') ? 'legacy' : 'local';
-    calls.push(which);
-    return handlers[which](opts);
+    if (!calls.includes(which)) calls.push(which);
+    const answer = await handlers[which](opts, u);
+    return typeof answer === 'function' ? answer(opts, u) : answer; // localFile(...) answers per URL
   };
   try {
-    // fresh module per scenario, so the cached local file doesn't leak between tests
+    // fresh modules and an empty tile cache per scenario, so loaded tiles don't leak between tests
+    clearTileCache();
     const mod = await import(`../src/api/floodZones.js?case=${Math.random()}`);
     return { result: await mod.fetchFloodZones(lot), calls };
   } finally {
@@ -145,16 +156,35 @@ test('regulatory down and nothing found → unavailable, never "no polygon"', as
   assert.equal(result.source, 'none');
 });
 
-test('lot outside the local file region → unavailable', async () => {
+test('lot where the province-wide tiles have nothing → local copy answers "empty" (no polygon)', async () => {
   const montreal = featureCollection([bboxPolygon([-73.58, 45.5, -73.57, 45.505])]);
-  globalThis.fetch = async (url) =>
-    String(url).includes('Cadre_reg') ? geojsonResponse([]) : downPage();
+  const requested = [];
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    requested.push(u);
+    if (u.includes('Cadre_reg')) return geojsonResponse([]);
+    if (u.includes('Themes_publics')) return downPage();
+    if (u.endsWith('index.json')) return new Response(JSON.stringify(LOCAL_INDEX));
+    throw new Error(`unexpected request ${u}`);
+  };
   try {
+    clearTileCache();
     const mod = await import(`../src/api/floodZones.js?case=${Math.random()}`);
     const result = await mod.fetchFloodZones(montreal);
-    assert.equal(result.status, 'unavailable');
-    assert.match(result.outcomes.find((o) => o.id === 'local').error, /outside/);
+    assert.equal(result.status, 'no-polygon');
+    assert.equal(result.outcomes.find((o) => o.id === 'local').outcome, 'empty');
+    assert.ok(!requested.some((u) => u.endsWith('.geojson')), 'no tile should be fetched: none meets the lot');
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test('tiles unreachable → local copy unavailable → unavailable, never "no polygon"', async () => {
+  const { result } = await lookupWith({
+    regulatory: () => geojsonResponse([]),
+    legacy: downPage,
+    local: () => new Response('not found', { status: 404 }),
+  });
+  assert.equal(result.status, 'unavailable');
+  assert.match(result.outcomes.find((o) => o.id === 'local').error, /HTTP 404/);
 });

@@ -1,25 +1,25 @@
-import { bbox as turfBbox, booleanIntersects } from '@turf/turf';
+import { bbox as turfBbox, bboxClip, booleanIntersects } from '@turf/turf';
 import {
   FLOOD_REGULATORY_LAYER_URL,
   FLOOD_LEGACY_LAYER_URL,
-  FLOOD_LOCAL_DEMO_URL,
-  FLOOD_LOCAL_DEMO_BBOX,
+  FLOOD_TILES_URL,
   FLOOD_ALEA_CLASSES,
   FLOOD_LIVE_TIMEOUT_MS,
 } from '../config.js';
 import { toEsriPolygon } from './cropInventory.js';
 import { apiFetch } from './http.js';
+import { loadTilesFor } from './floodTiles.js';
 import { legacyFloodClass, floodClassLabel } from '../analysis/floodClasses.js';
 
 /*
- * Lookup order: live regulatory layer -> live legacy layer -> local demo file.
+ * Lookup order: live regulatory layer -> live legacy layer -> local copy (province-wide tiles).
  *
  * Each source answers with one outcome:
  *   'found'       – flood polygons intersect the lot
  *   'empty'       – the source answered: no flood polygon here
- *   'unavailable' – the source could not answer (server error, outside the local file's area…)
+ *   'unavailable' – the source could not answer (server error, tiles not loadable…)
  *
- * The local file is a copy of the legacy database, so it only stands in for the live
+ * The local copy of the legacy database, so it only stands in for the live
  * legacy layer when that layer is unavailable.
  *
  * Overall result (what a lender reads):
@@ -49,12 +49,12 @@ export const FLOOD_SOURCES = {
   },
 };
 
-// From the local file's metadata (scripts/extract-flood-zones.mjs): { dataVersion, fileDate }
+// From the local tiles' index.json metadata (scripts/extract-flood-zones.mjs): { dataVersion, fileDate }
 let localMeta = null;
 
 /**
  * "Legacy flood map (Données Québec), data version V2019-06".
- * The version is the BDZI `Version` field ("version des données"): from the local file's
+ * The version is the BDZI `Version` field ("version des données"): from the local tiles'
  * metadata, or from the live features themselves. Never a guessed "edition".
  */
 function labelFor(id, features = []) {
@@ -117,55 +117,52 @@ async function queryLiveLayer(layerUrl, lotGeojson) {
   return data.features || [];
 }
 
-// The local file is ~4 MB: load it once
-let localFilePromise = null;
-function loadLocalFile() {
-  if (!localFilePromise) {
-    localFilePromise = fetch(FLOOD_LOCAL_DEMO_URL)
-      .then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      })
-      .then((data) => {
-        const versions = data.metadata?.versions ?? [];
-        localMeta = {
-          dataVersion: data.metadata?.dataVersion ?? (versions.length === 1 ? versions[0] : null),
-          fileDate: data.metadata?.fileDate ?? null,
-        };
-        return data;
-      })
-      .catch((err) => {
-        localFilePromise = null;
-        throw new Error(`could not load local flood file (${err.message})`);
-      });
-  }
-  return localFilePromise;
-}
-
-const bboxesOverlap = (a, b) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
-const bboxInside = (inner, outer) =>
-  inner[0] >= outer[0] && inner[1] >= outer[1] && inner[2] <= outer[2] && inner[3] <= outer[3];
-
-async function queryLocalFile(lotGeojson) {
+/**
+ * Local copy: only the tiles that meet the lot's bounding box are fetched (then cached).
+ * Polygons crossing tile edges are stored as pieces with the same OBJECTID; a piece is
+ * identified by OBJECTID + tile, and the analysis unions the pieces, so areas are exact.
+ */
+async function queryLocalTiles(lotGeojson) {
   const lotBbox = turfBbox(lotGeojson);
-  if (!bboxInside(lotBbox, FLOOD_LOCAL_DEMO_BBOX)) {
-    throw new Error('lot is outside the local file’s demo region');
-  }
-  const data = await loadLocalFile();
+  const { features, index, tiles } = await loadTilesFor(FLOOD_TILES_URL, lotBbox, (f, tile) =>
+    f.properties?.OBJECTID != null ? `${f.properties.OBJECTID}@${tile}` : null
+  );
+  const versions = index.metadata?.versions ?? [];
+  localMeta = {
+    dataVersion: index.metadata?.dataVersion ?? (versions.length === 1 ? versions[0] : null),
+    fileDate: index.metadata?.fileDate ?? null,
+  };
+  // Large river polygons have many thousand vertices: keep only their part near the lot
+  // (a box LOCAL_CLIP_MARGIN_DEG around it), which is exact inside the lot and much faster
+  const near = grownBbox(lotBbox, LOCAL_CLIP_MARGIN_DEG);
   const matches = [];
-  for (const feature of data.features) {
+  for (const feature of features) {
     try {
       if (!bboxesOverlap(lotBbox, turfBbox(feature))) continue;
-      if (lotGeojson.features.some((lotPart) => booleanIntersects(lotPart, feature))) {
-        matches.push(feature);
-      }
+      const local = clipNear(feature, near);
+      if (local && lotGeojson.features.some((lotPart) => booleanIntersects(lotPart, local))) matches.push(local);
     } catch (err) {
       console.warn('Skipping a local flood polygon with invalid geometry:', err);
     }
   }
-  console.log(`Local flood file: ${matches.length} polygon(s) intersect the lot`);
+  console.log(`Local flood tiles ${tiles.join(', ') || '(none)'}: ${matches.length} polygon piece(s) intersect the lot`);
   return matches;
 }
+
+const LOCAL_CLIP_MARGIN_DEG = 0.003; // ~300 m
+const grownBbox = (b, d) => [b[0] - d, b[1] - d, b[2] + d, b[3] + d];
+function clipNear(feature, box) {
+  const b = turfBbox(feature);
+  if (b[0] >= box[0] && b[1] >= box[1] && b[2] <= box[2] && b[3] <= box[3]) return feature; // already small
+  const g = bboxClip(feature, box).geometry;
+  g.coordinates =
+    g.type === 'Polygon'
+      ? g.coordinates.filter((r) => r.length >= 4)
+      : g.coordinates.map((p) => p.filter((r) => r.length >= 4)).filter((p) => p.length);
+  return g.coordinates.length ? { type: 'Feature', properties: feature.properties, geometry: g } : null;
+}
+
+const bboxesOverlap = (a, b) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
 
 async function tryOutcome(id, run) {
   try {
@@ -215,7 +212,7 @@ export async function fetchFloodZones(lotGeojson) {
   // The local copy only stands in for the live legacy layer when it is unavailable
   let legacyAnswer = legacy;
   if (legacy.outcome === 'unavailable') {
-    legacyAnswer = await tryOutcome('local', () => queryLocalFile(lotGeojson));
+    legacyAnswer = await tryOutcome('local', () => queryLocalTiles(lotGeojson));
     outcomes.push(legacyAnswer);
     if (legacyAnswer.outcome === 'found') return found(legacyAnswer);
   }

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FLOOD_LOCAL_DEMO_URL, FLOOD_CONTEXT_URL, DEMO_LOTS, DEMO_BACKUP_LOTS, demoSnapshotUrl } from '../src/config.js';
+import { FLOOD_TILES_URL, FLOOD_CONTEXT_TILES_URL, DEMO_LOTS, DEMO_BACKUP_LOTS, demoSnapshotUrl } from '../src/config.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -48,8 +48,11 @@ test('every relative import matches the file name case exactly', () => {
 
 test('public files the app loads exist with exact case', () => {
   const urls = [
-    FLOOD_LOCAL_DEMO_URL,
-    FLOOD_CONTEXT_URL,
+    // every tile the indexes list (the app only requests tiles listed in an index)
+    ...[FLOOD_TILES_URL, FLOOD_CONTEXT_TILES_URL].flatMap((base) => {
+      const index = JSON.parse(fs.readFileSync(path.join(root, 'public', base, 'index.json'), 'utf8'));
+      return [`${base}index.json`, ...Object.keys(index.tiles).map((k) => `${base}${k}.geojson`)];
+    }),
     '/sweetlens-logo-dark.png', // AppHeader.jsx and the favicon in index.html
     ...[...DEMO_LOTS, ...DEMO_BACKUP_LOTS].map((d) => demoSnapshotUrl(d.number)),
   ];

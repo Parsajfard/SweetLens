@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseReportDate, mapDateLabel, mapDateLong, mapAgeYears, mapAgeNote, shortDate } from '../src/analysis/floodMapDate.js';
+import { parseReportDate, reportNumber, mapDateLabel, mapDateLong, mapAgeYears, mapAgeNote, shortDate } from '../src/analysis/floodMapDate.js';
 import { floodSourceDetail } from '../src/ui/display.js';
 
 const MH = { report: 'MH-90-05', raw: '1990-09-01', year: 1990, month: 9, ha: 56.39 };
@@ -53,4 +53,14 @@ test('file date and source detail (tooltip / report)', () => {
   assert.equal(floodSourceDetail({ sourceAccess: 'local copy', sourceFileDate: '2022-07-28' }), 'Local copy of the BDZI database, file dated 28 Jul 2022');
   assert.equal(floodSourceDetail({ sourceAccess: 'live service' }), 'Live ministry map service');
   assert.equal(floodSourceDetail({ sourceAccess: null }), null);
+});
+
+test('placeholder report numbers are dropped, not shown', () => {
+  for (const v of ['<Null>', 'null', 'so', 'SO', '', '  ', null, undefined]) assert.equal(reportNumber(v), null, String(v));
+  assert.equal(reportNumber(' MH-90-05 '), 'MH-90-05');
+  // Châteauguay, lot 5 266 086: two LAPP studies without a report number
+  assert.equal(
+    mapDateLabel([{ report: null, raw: '2014-02-01', year: 2014, month: 2 }, { report: null, raw: '2016-04-01', year: 2016, month: 4 }]),
+    'Flood maps dated 2014–2016'
+  );
 });

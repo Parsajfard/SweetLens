@@ -7,10 +7,12 @@ import {
   intersect,
   area,
 } from '@turf/turf';
-import { FLOOD_CONTEXT_URL, FLOOD_LINE_NEAR_M, FLOOD_ELEVATION_NEAR_M } from '../config.js';
+import { FLOOD_CONTEXT_TILES_URL, FLOOD_LINE_NEAR_M, FLOOD_ELEVATION_NEAR_M } from '../config.js';
+import { loadTilesFor } from './floodTiles.js';
 
 /*
- * For a lot, look in the other BDZI layers (local, province-wide file):
+ * For a lot, look in the other BDZI layers (local, province-wide tiles; only the tiles around
+ * the lot are fetched):
  *   - map sheets (Carto_ZI_S) covering the lot, with their official PDF
  *   - high-water lines (ZOI_l) within FLOOD_LINE_NEAR_M
  *   - flood-elevation points (CO_CRUE_p) within FLOOD_ELEVATION_NEAR_M
@@ -19,26 +21,27 @@ import { FLOOD_CONTEXT_URL, FLOOD_LINE_NEAR_M, FLOOD_ELEVATION_NEAR_M } from '..
  * covers the lot and there is no polygon, the lot was mapped and is outside the flood zone.
  */
 
-let contextPromise = null;
-function loadContext() {
-  if (!contextPromise) {
-    contextPromise = fetch(FLOOD_CONTEXT_URL)
-      .then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      })
-      .then((data) => ({
-        sheets: data.features.filter((f) => f.properties.layer === 'sheet').map(withBbox),
-        lines: data.features.filter((f) => f.properties.layer === 'line').map(withBbox),
-        points: data.features.filter((f) => f.properties.layer === 'elevation'),
-        digitized: new Set(data.metadata?.digitizedReports ?? []),
-      }))
-      .catch((err) => {
-        contextPromise = null;
-        throw new Error(`could not load flood context file (${err.message})`);
-      });
+/**
+ * Status-layer features around `bbox`. Map sheets are copied whole into every tile they touch
+ * and high-water lines are cut at tile edges: both are identified by layer + OBJECTID, so a
+ * sheet or line is counted once whichever tiles it comes from.
+ */
+async function loadContext(bbox) {
+  let loaded;
+  try {
+    loaded = await loadTilesFor(FLOOD_CONTEXT_TILES_URL, bbox, (f) =>
+      f.properties?.layer === 'sheet' ? `sheet ${f.properties.OBJECTID}` : null
+    );
+  } catch (err) {
+    throw new Error(`could not load flood context tiles (${err.message})`);
   }
-  return contextPromise;
+  const { features, index } = loaded;
+  return {
+    sheets: features.filter((f) => f.properties.layer === 'sheet').map(withBbox),
+    lines: features.filter((f) => f.properties.layer === 'line').map(withBbox),
+    points: features.filter((f) => f.properties.layer === 'elevation'),
+    digitized: new Set(index.metadata?.digitizedReports ?? []),
+  };
 }
 const withBbox = (f) => ({ f, bbox: turfBbox(f) });
 const overlaps = (a, b) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
@@ -64,8 +67,9 @@ const safe = (fn, fallback) => {
  * }
  */
 export async function fetchFloodContext(lotGeojson) {
-  const ctx = await loadContext();
   const lotBbox = turfBbox(lotGeojson);
+  // Fetch tiles out to the furthest search distance (elevation points)
+  const ctx = await loadContext(grow(lotBbox, Math.max(FLOOD_LINE_NEAR_M, FLOOD_ELEVATION_NEAR_M)));
   const lotParts = lotGeojson.features;
   const lotHa = area(lotGeojson) / 10000;
 
@@ -95,11 +99,16 @@ export async function fetchFloodContext(lotGeojson) {
 
   const lineZone = safe(() => buffer(lotGeojson, FLOOD_LINE_NEAR_M, { units: 'meters' }), null);
   const lineBox = grow(lotBbox, FLOOD_LINE_NEAR_M);
+  // A line cut at tile edges comes in pieces: count distinct lines (OBJECTID)
   const linesNearby = lineZone
-    ? ctx.lines.filter(({ f, bbox }) =>
-        overlaps(bbox, lineBox) &&
-        safe(() => lineZone.features.some((z) => booleanIntersects(z, f)), false)
-      ).length
+    ? new Set(
+        ctx.lines
+          .filter(({ f, bbox }) =>
+            overlaps(bbox, lineBox) &&
+            safe(() => lineZone.features.some((z) => booleanIntersects(z, f)), false)
+          )
+          .map(({ f }, i) => f.properties.OBJECTID ?? `piece ${i}`)
+      ).size
     : 0;
 
   const pointZone = safe(() => buffer(lotGeojson, FLOOD_ELEVATION_NEAR_M, { units: 'meters' }), null);

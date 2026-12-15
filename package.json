@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs",
     "test:live": "node --test tests/live/*.test.mjs",
-    "extract:flood": "node scripts/extract-flood-zones.mjs",
+    "extract:flood": "node --max-old-space-size=8192 scripts/extract-flood-zones.mjs",
     "snapshot": "node scripts/snapshot-demo.mjs",
     "test:e2e": "playwright test",
     "preview:pages": "vite build && vite preview",

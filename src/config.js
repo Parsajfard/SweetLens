@@ -120,20 +120,17 @@ export const FLOOD_LEGACY_LAYER_URL =
 // Timeout for each live flood-layer call
 export const FLOOD_LIVE_TIMEOUT_MS = 5000;
 
-// Local copy of the legacy database (BDZI, table ZOI_s), clipped to the demo region and
-// simplified. Used only when the live legacy layer is unavailable.
-// Rebuild with: node scripts/extract-flood-zones.mjs data-raw/zones-inondables.gpkg
+// Local copy of the legacy database (BDZI), province-wide, cut into a grid of tiles.
+// Used for flood polygons only when the live legacy layer is unavailable; the status layers
+// (map sheets with PDF links, high-water lines, flood-elevation points) always come from it.
+// Rebuild with: npm run extract:flood   (reads data-raw/zones-inondables.gpkg)
 // Official download: https://stqc380donopppdtce01.blob.core.windows.net/donnees-ouvertes/Base_donnees_zones_inondables/BDZI_GPK.zip
-export const FLOOD_LOCAL_DEMO_URL = `${import.meta.env?.BASE_URL ?? '/'}data/flood-zones-demo.geojson`;
-// Province-wide lookup layers used when a lot has no flood polygon:
-// map sheets (with PDF links), high-water lines and flood-elevation points.
-export const FLOOD_CONTEXT_URL = `${import.meta.env?.BASE_URL ?? '/'}data/flood-context.geojson`;
+export const FLOOD_TILE_DEG = 0.25;
+export const FLOOD_TILES_URL = `${import.meta.env?.BASE_URL ?? '/'}data/flood-tiles/`;
+export const FLOOD_CONTEXT_TILES_URL = `${import.meta.env?.BASE_URL ?? '/'}data/flood-context-tiles/`;
 // How close a high-water line / flood-elevation point must be to count for a lot
 export const FLOOD_LINE_NEAR_M = 100;
 export const FLOOD_ELEVATION_NEAR_M = 1000;
-
-// Area the local file covers [west, south, east, north]: Richelieu valley + Lac Saint-Pierre
-export const FLOOD_LOCAL_DEMO_BBOX = [-73.45, 45.0, -72.5, 46.4];
 
 // ALEA coded values, from the regulatory layer's field domain
 export const FLOOD_ALEA_CLASSES = {

@@ -23,6 +23,12 @@ export function parseReportDate(raw) {
   return null;
 }
 
+/** Report number, or null for an empty or placeholder value ("<Null>", "null", "so" = sans objet) */
+export function reportNumber(raw) {
+  const s = String(raw ?? '').trim();
+  return !s || /^(<null>|null|s\.?o\.?|n\/?a)$/i.test(s) ? null : s;
+}
+
 /**
  * Reports of the flood polygons that really overlap the lot.
  * Returns [{ report, raw, year, month, ha }] (one entry per report + date), largest overlap first.
@@ -37,22 +43,27 @@ export function overlappingMapReports(lotGeojson, floodFeatures) {
   const byKey = new Map();
   const add = (feature, m2) => {
     const p = feature.properties || {};
-    const report = String(p.No_rapport ?? '').trim() || null;
+    const report = reportNumber(p.No_rapport);
     const raw = p.Date_rapport ?? null;
     const key = `${report}|${raw}`;
     const entry = byKey.get(key) ?? { report, raw, ...(parseReportDate(raw) ?? { year: null, month: null }), ha: 0 };
     entry.ha += m2 / 10000;
     byKey.set(key, entry);
   };
-  const overlaps = [];
-  for (const feature of floodFeatures) {
+  // Pieces of one polygon (cut at tile edges) share an OBJECTID: add them up first
+  const byPolygon = new Map();
+  floodFeatures.forEach((feature, i) => {
     try {
       const piece = intersect(featureCollection([lotShape, feature]));
-      if (piece) overlaps.push([feature, area(piece)]);
+      if (!piece) return;
+      const id = feature.properties?.OBJECTID ?? `#${i}`;
+      const prev = byPolygon.get(id);
+      byPolygon.set(id, [prev?.[0] ?? feature, (prev?.[1] ?? 0) + area(piece)]);
     } catch {
       /* unusable geometry: analyseFlood already reports it as skipped */
     }
-  }
+  });
+  const overlaps = [...byPolygon.values()];
   const real = overlaps.filter(([, m2]) => m2 >= MIN_OVERLAP_M2);
   for (const [feature, m2] of real.length ? real : overlaps) add(feature, m2);
   return [...byKey.values()].sort((a, b) => b.ha - a.ha);
